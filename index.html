@@ -1,11 +1,24 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="deck-boot">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Agent Instruction — Field Notes</title>
   <meta name="description" content="A sketchnote walkthrough of the Agent Instruction markdown bundle for Codex CLI, agy, and Claude Code.">
-  <meta name="theme-color" content="#1c1917">
+  <meta name="theme-color" content="#fcfbf9">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("agent_instruction_theme");
+        var theme = saved === "dark" || saved === "light"
+          ? saved
+          : (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.setAttribute("data-theme", theme);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", theme === "dark" ? "#161311" : "#fcfbf9");
+      } catch (err) {}
+    })();
+  </script>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' rx='6' fill='%23fef9c3' stroke='%231c1917' stroke-width='2.5'/%3E%3Cpath d='M9 17l4 4 10-10' fill='none' stroke='%231c1917' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -77,28 +90,11 @@
       <strong id="nav-progress">0/29</strong>
       <span class="nav-meter" aria-hidden="true"><span id="nav-meter-fill"></span></span>
     </div>
-    <nav class="slide-nav" aria-label="Slides">
-      <div class="nav-controls" role="group" aria-label="Slide pager">
-        <button id="prev-slide" type="button" aria-label="Previous slide">Prev</button>
-        <span class="pager-label" id="slide-label"><span id="slide-num">01</span> <span class="slide-name">Cover</span></span>
-        <button id="next-slide" type="button" aria-label="Next slide">Next</button>
-      </div>
-      <a href="#cover">Cover</a>
-      <a href="#why">Why</a>
-      <a href="#files">Files</a>
-      <a href="#start">Start</a>
-      <a href="#read">Read</a>
-      <a href="#rules">Rules</a>
-      <a href="#gates">Gates</a>
-      <a href="#loop">Loop</a>
-      <a href="#handoff">Handoff</a>
-      <a href="#system">System</a>
-      <a href="#checks">Checks</a>
-      <a href="#prompts">Prompts</a>
-    </nav>
   </header>
 
-  <main id="main">
+  <main id="main" class="deck">
+    <button class="edge edge-prev js-prev" type="button" aria-label="Previous slide">‹</button>
+    <button class="edge edge-next js-next" type="button" aria-label="Next slide">›</button>
     <section class="hero slide" id="cover" data-slide-title="Cover">
       <div class="hero-grid">
         <div>
@@ -913,7 +909,7 @@ git diff --check</pre>
       </div>
       <footer class="chalk-foot">
         <p>Agent Instruction · MIT · Pisal HENG</p>
-        <p>Arrow keys move slides · checks stay in this browser</p>
+        <p>Next, arrows, or space · one slide at a time</p>
       </footer>
     </section>
   </main>
@@ -932,6 +928,28 @@ git diff --check</pre>
     <a href="#checks"><span>Checks</span></a>
     <a href="#prompts"><span>Prompts</span></a>
   </nav>
+
+  <div class="dock-wrap">
+    <div class="slide-menu" id="slide-menu" hidden></div>
+    <div class="dock">
+      <button class="dock-title" id="slide-menu-btn" type="button" aria-expanded="false" aria-controls="slide-menu">
+        <span class="dock-count"><span id="slide-num">01</span> / <span id="slide-total">12</span></span>
+        <span id="slide-name">Cover</span>
+        <span class="dock-caret" aria-hidden="true">⌃</span>
+      </button>
+      <div class="dock-track" id="dock-track" aria-hidden="true"></div>
+      <div class="dock-actions">
+        <button id="theme-toggle" class="keycap" type="button" aria-pressed="false" aria-label="Switch to dark mode">
+          <kbd>D</kbd><span class="theme-label">Dark</span>
+        </button>
+        <button id="grid-toggle" class="keycap" type="button" aria-pressed="true" aria-label="Hide dot grid">
+          <kbd>G</kbd><span>Grid</span>
+        </button>
+        <button id="prev-slide" class="keycap js-prev" type="button" aria-label="Previous slide"><kbd>←</kbd></button>
+        <button id="next-slide" class="keycap js-next" type="button" aria-label="Next slide"><kbd>→</kbd></button>
+      </div>
+    </div>
+  </div>
 
   <script src="assets/app.js" defer></script>
 </body>

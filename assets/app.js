@@ -4,8 +4,9 @@
   var STORAGE_KEY = "agent_instruction_checks_v1";
   var memoryOnly = false;
   var resetTimer = 0;
-  var jumpLock = 0;
+  var currentIndex = 0;
 
+  var deck = document.getElementById("main");
   var slides = Array.prototype.slice.call(document.querySelectorAll(".slide"));
   var navLinks = Array.prototype.slice.call(document.querySelectorAll(".slide-nav a, .rail a"));
   var boxes = Array.prototype.slice.call(document.querySelectorAll("[data-check]"));
@@ -25,11 +26,47 @@
   var resetButton = document.getElementById("reset-checks");
   var slideNum = document.getElementById("slide-num");
   var slideName = document.getElementById("slide-name");
+  var slideTotal = document.getElementById("slide-total");
   var copyStatus = document.getElementById("copy-status");
+  var themeButton = document.getElementById("theme-toggle");
+  var gridButton = document.getElementById("grid-toggle");
+  var menu = document.getElementById("slide-menu");
+  var menuButton = document.getElementById("slide-menu-btn");
+  var track = document.getElementById("dock-track");
+  var THEME_KEY = "agent_instruction_theme";
 
-  function prefersReduced() {
-    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function applyTheme(theme) {
+    var isDark = theme === "dark";
+    document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", isDark ? "#161311" : "#fcfbf9");
+    if (!themeButton) return;
+    themeButton.setAttribute("aria-pressed", isDark ? "true" : "false");
+    themeButton.setAttribute("aria-label", isDark ? "Switch to light mode" : "Switch to dark mode");
+    var label = themeButton.querySelector(".theme-label");
+    if (label) label.textContent = isDark ? "Light" : "Dark";
   }
+
+  function setGrid(on) {
+    document.body.classList.toggle("is-plain", !on);
+    if (!gridButton) return;
+    gridButton.setAttribute("aria-pressed", on ? "true" : "false");
+    gridButton.setAttribute("aria-label", on ? "Hide dot grid" : "Show dot grid");
+  }
+
+  if (themeButton) {
+    themeButton.addEventListener("click", function () {
+      var next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      applyTheme(next);
+      try {
+        localStorage.setItem(THEME_KEY, next);
+      } catch (err) {
+        memoryOnly = true;
+        if (storageError) storageError.hidden = false;
+      }
+    });
+  }
+  applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light");
 
   function readStore() {
     try {
@@ -146,16 +183,24 @@
     }
   }
 
+  function slideLinks() {
+    return Array.prototype.slice.call(document.querySelectorAll(".slide-menu a, .rail a"));
+  }
+
   function setActive(index) {
     slides.forEach(function (slide, i) {
       var on = i === index;
       var id = slide.id;
-      navLinks.forEach(function (link) {
+      slideLinks().forEach(function (link) {
         if (link.getAttribute("href") === "#" + id) {
           if (on) link.setAttribute("aria-current", "true");
           else link.removeAttribute("aria-current");
         }
       });
+      if (track && track.children[i]) {
+        track.children[i].classList.toggle("is-current", on);
+        track.children[i].classList.toggle("is-done", i < index);
+      }
     });
     var current = slides[index];
     if (current) {
@@ -163,32 +208,56 @@
       if (slideNum) slideNum.textContent = String(index + 1).padStart(2, "0");
       if (slideName) slideName.textContent = title;
     }
-    var prev = document.getElementById("prev-slide");
-    var next = document.getElementById("next-slide");
-    if (prev) prev.disabled = index <= 0;
-    if (next) next.disabled = index >= slides.length - 1;
-  }
-
-  function activeIndex() {
-    var marker = window.scrollY + Math.min(window.innerHeight * 0.35, 220);
-    var index = 0;
-    slides.forEach(function (slide, i) {
-      if (slide.offsetTop <= marker) index = i;
+    var atStart = index <= 0;
+    var atEnd = index >= slides.length - 1;
+    Array.prototype.forEach.call(document.querySelectorAll(".js-prev"), function (button) {
+      button.disabled = atStart;
     });
-    return index;
+    Array.prototype.forEach.call(document.querySelectorAll(".js-next"), function (button) {
+      button.disabled = atEnd;
+    });
+    if (slideTotal) slideTotal.textContent = String(slides.length).padStart(2, "0");
   }
 
-  function goTo(index) {
+  function goTo(index, direction) {
     var next = Math.max(0, Math.min(slides.length - 1, index));
-    jumpLock = Date.now() + (prefersReduced() ? 50 : 700);
-    slides[next].scrollIntoView({
-      behavior: prefersReduced() ? "auto" : "smooth",
-      block: "start"
+    if (next === currentIndex && slides[next] && slides[next].classList.contains("is-current")) {
+      setActive(next);
+      return;
+    }
+    var step = direction || (next > currentIndex ? 1 : -1);
+    currentIndex = next;
+    slides.forEach(function (slide, i) {
+      var on = i === next;
+      slide.classList.toggle("is-current", on);
+      slide.hidden = !on;
+      if (on) {
+        slide.removeAttribute("inert");
+        slide.scrollTop = 0;
+      } else {
+        slide.setAttribute("inert", "");
+      }
     });
+    if (deck) {
+      deck.classList.remove("is-forward", "is-back");
+      if (step !== 0 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        void deck.offsetWidth;
+        deck.classList.add(step > 0 ? "is-forward" : "is-back");
+      }
+    }
     setActive(next);
     if (history.replaceState) {
       history.replaceState(null, "", "#" + slides[next].id);
     }
+  }
+
+  function indexFromHash() {
+    var hash = window.location.hash.replace("#", "");
+    var found = 0;
+    slides.forEach(function (slide, i) {
+      if (slide.id === hash) found = i;
+    });
+    return found;
   }
 
   boxes.forEach(function (box) {
@@ -245,44 +314,110 @@
     });
   });
 
-  document.getElementById("prev-slide").addEventListener("click", function () {
-    goTo(activeIndex() - 1);
+  Array.prototype.forEach.call(document.querySelectorAll(".js-prev"), function (button) {
+    button.addEventListener("click", function () {
+      goTo(currentIndex - 1, -1);
+    });
   });
-  document.getElementById("next-slide").addEventListener("click", function () {
-    goTo(activeIndex() + 1);
+  Array.prototype.forEach.call(document.querySelectorAll(".js-next"), function (button) {
+    button.addEventListener("click", function () {
+      goTo(currentIndex + 1, 1);
+    });
   });
+
+  document.addEventListener("click", function (event) {
+    var link = event.target.closest("a[href^='#']");
+    if (!link) return;
+    var id = link.getAttribute("href").slice(1);
+    var index = -1;
+    slides.forEach(function (slide, i) {
+      if (slide.id === id) index = i;
+    });
+    if (index < 0) return;
+    event.preventDefault();
+    if (menu) {
+      menu.hidden = true;
+      if (menuButton) menuButton.setAttribute("aria-expanded", "false");
+    }
+    goTo(index, index >= currentIndex ? 1 : -1);
+  });
+
+  if (menu && menuButton) {
+    slides.forEach(function (slide, i) {
+      var link = document.createElement("a");
+      var title = slide.getAttribute("data-slide-title") || slide.id;
+      link.href = "#" + slide.id;
+      link.textContent = String(i + 1).padStart(2, "0") + "  " + title;
+      menu.appendChild(link);
+    });
+    menuButton.addEventListener("click", function () {
+      var open = menu.hidden;
+      menu.hidden = !open;
+      menuButton.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+    document.addEventListener("click", function (event) {
+      if (menu.hidden) return;
+      if (menuButton.contains(event.target) || menu.contains(event.target)) return;
+      menu.hidden = true;
+      menuButton.setAttribute("aria-expanded", "false");
+    });
+  }
+
+  if (track) {
+    slides.forEach(function () {
+      track.appendChild(document.createElement("span")).className = "dash";
+    });
+  }
+
+  if (gridButton) {
+    gridButton.addEventListener("click", function () {
+      setGrid(gridButton.getAttribute("aria-pressed") !== "true");
+    });
+  }
 
   document.addEventListener("keydown", function (event) {
     var tag = event.target && event.target.tagName;
-    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || event.metaKey || event.ctrlKey || event.altKey) {
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON" || event.metaKey || event.ctrlKey || event.altKey) {
       return;
     }
-    if (event.key === "ArrowRight" || event.key === "ArrowDown" || event.key === "PageDown") {
+    if (event.key === "d" || event.key === "D") {
       event.preventDefault();
-      goTo(activeIndex() + 1);
+      if (themeButton) themeButton.click();
+      return;
+    }
+    if (event.key === "g" || event.key === "G") {
+      event.preventDefault();
+      if (gridButton) gridButton.click();
+      return;
+    }
+    var slide = slides[currentIndex];
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      if (slide && slide.scrollHeight > slide.clientHeight + 4) {
+        return;
+      }
+    }
+    if (event.key === "ArrowRight" || event.key === "ArrowDown" || event.key === "PageDown" || event.key === " ") {
+      event.preventDefault();
+      goTo(currentIndex + 1, 1);
     } else if (event.key === "ArrowLeft" || event.key === "ArrowUp" || event.key === "PageUp") {
       event.preventDefault();
-      goTo(activeIndex() - 1);
+      goTo(currentIndex - 1, -1);
     } else if (event.key === "Home") {
       event.preventDefault();
-      goTo(0);
+      goTo(0, -1);
     } else if (event.key === "End") {
       event.preventDefault();
-      goTo(slides.length - 1);
+      goTo(slides.length - 1, 1);
     }
   });
 
-  window.addEventListener("scroll", function () {
-    if (Date.now() < jumpLock) return;
-    setActive(activeIndex());
-  }, { passive: true });
+  window.addEventListener("hashchange", function () {
+    goTo(indexFromHash());
+  });
 
   restoreChecks();
   applyFilter("all");
-  var hash = window.location.hash.replace("#", "");
-  var start = 0;
-  slides.forEach(function (slide, i) {
-    if (slide.id === hash) start = i;
-  });
-  setActive(start);
+  document.documentElement.classList.remove("deck-boot");
+  currentIndex = -1;
+  goTo(indexFromHash(), 0);
 })();
